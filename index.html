@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Premium GPA Calculator for Al al-Bayt University — track semesters, courses, and academic standing with a beautiful dashboard." />
+  <meta name="keywords" content="GPA calculator, university, Al al-Bayt, academic, grades, semester" />
+  <meta name="author" content="GPA Tracker" />
+  <meta property="og:title" content="GPA Tracker — Al al-Bayt University" />
+  <meta property="og:description" content="Track your academic journey with a premium GPA calculator built for Al al-Bayt University students." />
+  <title>GPA Tracker — Al al-Bayt University</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+
+  <!-- Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+  <!-- jsPDF + AutoTable for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.7.1/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- SheetJS for Excel export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <!-- ===== TOAST CONTAINER ===== -->
+  <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- ===== CONFIRMATION DIALOG ===== -->
+  <div id="confirm-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-dialog glass">
+      <div class="confirm-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h3 id="confirm-title">Are you sure?</h3>
+      <p id="confirm-message">This action cannot be undone.</p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" class="btn btn-ghost">Cancel</button>
+        <button id="confirm-ok" class="btn btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GOAL GPA MODAL ===== -->
+  <div id="goal-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="goal-title">
+    <div class="modal-dialog glass">
+      <div class="modal-header">
+        <h3 id="goal-title"><i class="fa-solid fa-bullseye"></i> Goal GPA Calculator</h3>
+        <button class="btn-icon" id="goal-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Target GPA</label>
+            <input type="number" id="goal-target" min="0" max="4" step="0.01" placeholder="e.g. 3.50" />
+          </div>
+          <div class="form-group">
+            <label>Remaining Credits</label>
+            <input type="number" id="goal-remaining" min="1" placeholder="e.g. 30" />
+          </div>
+        </div>
+        <button class="btn btn-primary full-width" id="goal-calculate">
+          <i class="fa-solid fa-calculator"></i> Calculate Required GPA
+        </button>
+        <div id="goal-result" class="goal-result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== EDIT COURSE MODAL ===== -->
+  <div id="edit-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <div class="modal-dialog glass">
+      <div class="modal-header">
+        <h3 id="edit-title"><i class="fa-solid fa-pen-to-square"></i> Edit Course</h3>
+        <button class="btn-icon" id="edit-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-semester-id" />
+        <input type="hidden" id="edit-course-id" />
+        <div class="form-group">
+          <label for="edit-course-name">Course Name</label>
+          <input type="text" id="edit-course-name" placeholder="e.g. Calculus I" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="edit-credit-hours">Credit Hours</label>
+            <input type="number" id="edit-credit-hours" min="1" max="6" placeholder="3" />
+          </div>
+          <div class="form-group">
+            <label for="edit-grade">Grade</label>
+            <select id="edit-grade"></select>
+          </div>
+        </div>
+        <button class="btn btn-primary full-width" id="edit-save">
+          <i class="fa-solid fa-floppy-disk"></i> Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== APP SHELL ===== -->
+  <div class="app-shell">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect width="32" height="32" rx="10" fill="url(#logo-grad)"/>
+            <path d="M8 22L16 10L24 22" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M11 18H21" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="logo-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#2563EB"/>
+                <stop offset="1" stop-color="#6366F1"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="brand-text">
+            <span class="brand-name">GPA Tracker</span>
+            <span class="brand-sub">Al al-Bayt University</span>
+          </div>
+        </div>
+        <button class="btn-icon sidebar-toggle-mobile" id="sidebar-close" aria-label="Close sidebar">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="App sections">
+        <a href="#" class="nav-item active" data-view="dashboard">
+          <i class="fa-solid fa-gauge-high"></i>
+          <span>Dashboard</span>
+        </a>
+        <a href="#" class="nav-item" data-view="semesters">
+          <i class="fa-solid fa-calendar-days"></i>
+          <span>Semesters</span>
+          <span class="nav-badge" id="nav-semester-count">0</span>
+        </a>
+        <a href="#" class="nav-item" data-view="courses">
+          <i class="fa-solid fa-book-open"></i>
+          <span>All Courses</span>
+        </a>
+        <a href="#" class="nav-item" data-view="analytics">
+          <i class="fa-solid fa-chart-line"></i>
+          <span>Analytics</span>
+        </a>
+        <a href="#" class="nav-item" data-view="goals">
+          <i class="fa-solid fa-bullseye"></i>
+          <span>Goals</span>
+        </a>
+        <a href="#" class="nav-item quick-calc-nav" data-view="quick">
+          <i class="fa-solid fa-bolt"></i>
+          <span>حساب سريع</span>
+          <span class="nav-badge new-badge">جديد</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-action" id="btn-export-pdf" title="Export PDF">
+          <i class="fa-solid fa-file-pdf"></i><span>Export PDF</span>
+        </button>
+        <button class="sidebar-action" id="btn-export-excel" title="Export Excel">
+          <i class="fa-solid fa-file-excel"></i><span>Export Excel</span>
+        </button>
+        <button class="sidebar-action" id="btn-print" title="Print">
+          <i class="fa-solid fa-print"></i><span>Print</span>
+        </button>
+        <button class="sidebar-action" id="btn-import" title="Import Data">
+          <i class="fa-solid fa-file-import"></i><span>Import</span>
+        </button>
+        <input type="file" id="import-file-input" accept=".json" class="hidden" aria-label="Import JSON file" />
+        <button class="sidebar-action danger" id="btn-reset-all" title="Reset All Data">
+          <i class="fa-solid fa-trash-can"></i><span>Reset All</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main-content" id="main-content">
+
+      <!-- TOP BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-icon" id="sidebar-open" aria-label="Open sidebar">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div class="breadcrumb" id="breadcrumb" aria-label="Breadcrumb">
+            <span>Dashboard</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="search-wrap">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="search" id="global-search" placeholder="Search courses…" aria-label="Search courses" />
+          </div>
+          <button class="btn-icon theme-toggle" id="theme-toggle" aria-label="Toggle dark/light mode">
+            <i class="fa-solid fa-moon" id="theme-icon"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- ===== VIEWS ===== -->
+
+      <!-- DASHBOARD VIEW -->
+      <section class="view active" id="view-dashboard" aria-label="Dashboard">
+
+        <!-- GPA Hero -->
+        <div class="hero-section">
+          <div class="hero-left">
+            <p class="hero-eyebrow">Cumulative Academic Record</p>
+            <h1 class="hero-title">Your GPA<br/><span class="gradient-text" id="hero-gpa">—</span></h1>
+            <p class="hero-standing" id="hero-standing">Add courses to get started</p>
+            <div class="hero-pills">
+              <div class="pill">
+                <span id="hero-total-credits">0</span>
+                <label>Total Credits</label>
+              </div>
+              <div class="pill">
+                <span id="hero-earned-credits">0</span>
+                <label>Earned</label>
+              </div>
+              <div class="pill">
+                <span id="hero-failed-credits">0</span>
+                <label>Failed</label>
+              </div>
+            </div>
+          </div>
+          <div class="hero-right">
+            <div class="gpa-arc-wrap">
+              <canvas id="gpa-arc-chart" width="220" height="220" aria-label="GPA arc chart"></canvas>
+              <div class="arc-center-label">
+                <span class="arc-gpa" id="arc-gpa-label">—</span>
+                <span class="arc-sub">out of 4.0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stat Cards -->
+        <div class="stats-grid" role="list" aria-label="Academic statistics">
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon blue"><i class="fa-solid fa-graduation-cap"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Cumulative GPA</p>
+              <p class="stat-value animated-counter" id="stat-cgpa">0.00</p>
+              <p class="stat-sub" id="stat-cgpa-letter">—</p>
+            </div>
+            <div class="stat-bar-wrap">
+              <div class="stat-bar" id="bar-cgpa" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon indigo"><i class="fa-solid fa-calendar-check"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Semesters</p>
+              <p class="stat-value animated-counter" id="stat-semesters">0</p>
+              <p class="stat-sub">Completed</p>
+            </div>
+          </div>
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Passed Courses</p>
+              <p class="stat-value animated-counter" id="stat-passed">0</p>
+              <p class="stat-sub" id="stat-passed-credits">0 credits</p>
+            </div>
+          </div>
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon red"><i class="fa-solid fa-circle-xmark"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Failed Courses</p>
+              <p class="stat-value animated-counter" id="stat-failed">0</p>
+              <p class="stat-sub" id="stat-failed-credits">0 credits</p>
+            </div>
+          </div>
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon amber"><i class="fa-solid fa-trophy"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Highest Semester GPA</p>
+              <p class="stat-value animated-counter" id="stat-highest">—</p>
+              <p class="stat-sub" id="stat-highest-sem">—</p>
+            </div>
+          </div>
+          <div class="stat-card glass" role="listitem">
+            <div class="stat-icon purple"><i class="fa-solid fa-arrow-trend-down"></i></div>
+            <div class="stat-body">
+              <p class="stat-label">Lowest Semester GPA</p>
+              <p class="stat-value animated-counter" id="stat-lowest">—</p>
+              <p class="stat-sub" id="stat-lowest-sem">—</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Semesters -->
+        <div class="section-header">
+          <h2 class="section-title">Recent Semesters</h2>
+          <button class="btn btn-ghost btn-sm" data-view="semesters" id="view-all-semesters">View All <i class="fa-solid fa-arrow-right"></i></button>
+        </div>
+        <div id="dashboard-recent-semesters" class="recent-semesters-list"></div>
+
+      </section>
+
+      <!-- SEMESTERS VIEW -->
+      <section class="view" id="view-semesters" aria-label="Semesters">
+        <div class="section-header">
+          <h2 class="section-title">Semesters</h2>
+          <button class="btn btn-primary" id="btn-add-semester">
+            <i class="fa-solid fa-plus"></i> Add Semester
+          </button>
+        </div>
+        <div id="semesters-container"></div>
+        <div id="semesters-empty" class="empty-state hidden">
+          <div class="empty-icon"><i class="fa-solid fa-calendar-plus"></i></div>
+          <h3>No Semesters Yet</h3>
+          <p>Start by adding your first semester to track your academic journey.</p>
+          <button class="btn btn-primary" id="btn-add-semester-empty">
+            <i class="fa-solid fa-plus"></i> Add First Semester
+          </button>
+        </div>
+      </section>
+
+      <!-- ALL COURSES VIEW -->
+      <section class="view" id="view-courses" aria-label="All Courses">
+        <div class="section-header">
+          <h2 class="section-title">All Courses</h2>
+          <div class="filter-wrap">
+            <select id="courses-filter-grade" aria-label="Filter by grade">
+              <option value="">All Grades</option>
+            </select>
+            <select id="courses-filter-semester" aria-label="Filter by semester">
+              <option value="">All Semesters</option>
+            </select>
+          </div>
+        </div>
+        <div class="courses-table-wrap glass">
+          <table class="courses-table" aria-label="All courses table">
+            <thead>
+              <tr>
+                <th scope="col">Course</th>
+                <th scope="col">Semester</th>
+                <th scope="col">Credits</th>
+                <th scope="col">Grade</th>
+                <th scope="col">Points</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="courses-table-body"></tbody>
+          </table>
+          <div id="courses-table-empty" class="empty-state hidden">
+            <div class="empty-icon"><i class="fa-solid fa-book-open"></i></div>
+            <h3>No Courses Found</h3>
+            <p>Add courses to your semesters to see them listed here.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANALYTICS VIEW -->
+      <section class="view" id="view-analytics" aria-label="Analytics">
+        <div class="section-header">
+          <h2 class="section-title">Analytics</h2>
+        </div>
+        <div class="analytics-grid">
+          <div class="chart-card glass">
+            <div class="chart-header">
+              <h3>GPA Progression</h3>
+              <p class="chart-sub">Semester GPA over time</p>
+            </div>
+            <canvas id="chart-progression" height="100" aria-label="GPA progression chart"></canvas>
+          </div>
+          <div class="chart-card glass">
+            <div class="chart-header">
+              <h3>Grade Distribution</h3>
+              <p class="chart-sub">All courses by grade</p>
+            </div>
+            <canvas id="chart-distribution" height="100" aria-label="Grade distribution chart"></canvas>
+          </div>
+          <div class="chart-card glass wide">
+            <div class="chart-header">
+              <h3>Credits Per Semester</h3>
+              <p class="chart-sub">Total vs. earned credits</p>
+            </div>
+            <canvas id="chart-credits" height="80" aria-label="Credits per semester chart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- GOALS VIEW -->
+      <section class="view" id="view-goals" aria-label="Goals">
+        <div class="section-header">
+          <h2 class="section-title">Goal Planner</h2>
+        </div>
+        <div class="goals-grid">
+          <div class="goal-card glass">
+            <div class="goal-card-icon blue"><i class="fa-solid fa-bullseye"></i></div>
+            <h3>Target GPA Calculator</h3>
+            <p>Find out what GPA you need in remaining semesters to reach your goal.</p>
+            <button class="btn btn-primary" id="btn-open-goal">
+              <i class="fa-solid fa-calculator"></i> Calculate
+            </button>
+          </div>
+          <div class="goal-card glass">
+            <div class="goal-card-icon indigo"><i class="fa-solid fa-road"></i></div>
+            <h3>Graduation Progress</h3>
+            <p>Track how far you are from completing your degree requirements.</p>
+            <div class="grad-progress-body">
+              <div class="grad-row">
+                <span>Earned Credits</span>
+                <strong id="goal-earned">0</strong>
+              </div>
+              <div class="grad-row">
+                <span>Required Credits</span>
+                <input type="number" id="goal-required-credits" class="inline-input" value="132" min="1" aria-label="Required graduation credits" />
+              </div>
+              <div class="grad-row">
+                <span>Remaining</span>
+                <strong id="goal-remaining-disp" class="accent">0</strong>
+              </div>
+              <div class="progress-bar-outer">
+                <div class="progress-bar-inner" id="goal-progress-bar" style="width:0%"></div>
+              </div>
+              <p class="grad-pct" id="goal-pct">0% Complete</p>
+            </div>
+          </div>
+          <div class="goal-card glass">
+            <div class="goal-card-icon green"><i class="fa-solid fa-star"></i></div>
+            <h3>Academic Standing</h3>
+            <div class="standing-body" id="goal-standing-body">
+              <p class="standing-text" id="goal-standing-text">—</p>
+              <p class="standing-desc" id="goal-standing-desc">Add courses to determine your standing.</p>
+            </div>
+          </div>
+          <div class="goal-card glass">
+            <div class="goal-card-icon amber"><i class="fa-solid fa-chart-simple"></i></div>
+            <h3>Expected GPA</h3>
+            <p>Estimate your cumulative GPA after next semester.</p>
+            <div class="expected-body">
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Next Sem Credits</label>
+                  <input type="number" id="exp-credits" min="1" max="24" placeholder="15" class="sm-input" />
+                </div>
+                <div class="form-group">
+                  <label>Expected Sem GPA</label>
+                  <input type="number" id="exp-gpa" min="0" max="4" step="0.01" placeholder="3.50" class="sm-input" />
+                </div>
+              </div>
+              <button class="btn btn-primary full-width" id="btn-calc-expected">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Estimate
+              </button>
+              <div id="expected-result" class="expected-result hidden"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== QUICK CALCULATOR VIEW ===== -->
+      <section class="view" id="view-quick" aria-label="Quick GPA Calculator">
+
+        <div class="quick-hero glass">
+          <div class="quick-hero-icon"><i class="fa-solid fa-bolt"></i></div>
+          <div>
+            <h2 class="quick-hero-title">الحساب السريع للمعدل التراكمي</h2>
+            <p class="quick-hero-sub">أنت في السنة الرابعة؟ لا تحتاج تُدخل كل فصل من البداية. أدخل معدلك وساعاتك السابقة فقط، ثم أضف مواد الفصل الحالي.</p>
+          </div>
+        </div>
+
+        <!-- الخطوة 1 -->
+        <div class="quick-step glass" id="quick-step-1">
+          <div class="step-header">
+            <div class="step-num">1</div>
+            <div>
+              <h3 class="step-title">معدلك التراكمي السابق</h3>
+              <p class="step-sub">أدخل المعدل التراكمي والساعات المُعتمدة <strong>قبل</strong> هذا الفصل</p>
+            </div>
+          </div>
+          <div class="form-row" style="margin-top:16px">
+            <div class="form-group">
+              <label for="q-prev-gpa">المعدل التراكمي السابق</label>
+              <input type="number" id="q-prev-gpa" min="0" max="4" step="0.0001"
+                placeholder="مثال: 2.8750" class="quick-input" />
+              <span class="input-hint">من 0.0000 إلى 4.0000</span>
+            </div>
+            <div class="form-group">
+              <label for="q-prev-credits">الساعات المعتمدة السابقة</label>
+              <input type="number" id="q-prev-credits" min="0" step="1"
+                placeholder="مثال: 90" class="quick-input" />
+              <span class="input-hint">مجموع ساعات ما أتممته</span>
+            </div>
+          </div>
+          <div id="prev-summary" class="prev-summary hidden">
+            <i class="fa-solid fa-circle-check" style="color:var(--green-400)"></i>
+            نقاط الجودة السابقة: <strong id="prev-qp-display">—</strong>
+          </div>
+        </div>
+
+        <!-- الخطوة 2 -->
+        <div class="quick-step glass" id="quick-step-2">
+          <div class="step-header">
+            <div class="step-num">2</div>
+            <div>
+              <h3 class="step-title">مواد الفصل الحالي</h3>
+              <p class="step-sub">أضف كل مادة مع درجتها — الحساب يتم فوراً</p>
+            </div>
+          </div>
+
+          <!-- نموذج إضافة مادة سريع -->
+          <div class="quick-add-form">
+            <div class="form-group" style="flex:2">
+              <label for="q-course-name">اسم المادة</label>
+              <input type="text" id="q-course-name" placeholder="مثال: هندسة البرمجيات" class="quick-input" />
+            </div>
+            <div class="form-group" style="max-width:100px">
+              <label for="q-credits">الساعات</label>
+              <input type="number" id="q-credits" min="1" max="6" value="3" class="quick-input" />
+            </div>
+            <div class="form-group" style="min-width:200px">
+              <label for="q-grade">الدرجة</label>
+              <select id="q-grade" class="quick-input"></select>
+            </div>
+            <div class="form-group" style="justify-content:flex-end">
+              <label>&nbsp;</label>
+              <button class="btn btn-primary" id="q-add-btn">
+                <i class="fa-solid fa-plus"></i> إضافة
+              </button>
+            </div>
+          </div>
+
+          <!-- جدول المواد المضافة -->
+          <div id="q-courses-wrap">
+            <div id="q-empty-courses" class="q-empty">
+              <i class="fa-solid fa-inbox"></i>
+              <p>لم تُضف أي مادة بعد</p>
+            </div>
+            <table class="quick-table hidden" id="q-table">
+              <thead>
+                <tr>
+                  <th>المادة</th>
+                  <th>الساعات</th>
+                  <th>الدرجة</th>
+                  <th>النقاط</th>
+                  <th>نقاط الجودة</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="q-table-body"></tbody>
+              <tfoot>
+                <tr class="q-tfoot">
+                  <td colspan="2"><strong>الإجمالي</strong></td>
+                  <td></td>
+                  <td></td>
+                  <td><strong id="q-sem-qp">0</strong></td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- الخطوة 3 — النتيجة -->
+        <div class="quick-step glass" id="quick-result-card">
+          <div class="step-header">
+            <div class="step-num result-step"><i class="fa-solid fa-star"></i></div>
+            <div>
+              <h3 class="step-title">المعدل التراكمي الجديد</h3>
+              <p class="step-sub">يتحدث تلقائياً مع كل تغيير</p>
+            </div>
+          </div>
+
+          <div class="result-grid">
+            <div class="result-box main-result">
+              <span class="result-label">المعدل التراكمي الجديد</span>
+              <span class="result-gpa" id="q-new-cgpa">—</span>
+              <span class="result-letter" id="q-new-letter">—</span>
+            </div>
+            <div class="result-details">
+              <div class="result-row">
+                <span>معدل الفصل الحالي</span>
+                <strong id="q-sem-gpa">—</strong>
+              </div>
+              <div class="result-row">
+                <span>نقاط جودة الفصل</span>
+                <strong id="q-sem-qp-disp">—</strong>
+              </div>
+              <div class="result-row">
+                <span>نقاط الجودة السابقة</span>
+                <strong id="q-prev-qp-disp">—</strong>
+              </div>
+              <div class="result-row highlight">
+                <span>إجمالي نقاط الجودة</span>
+                <strong id="q-total-qp">—</strong>
+              </div>
+              <div class="result-row">
+                <span>الساعات الكلية</span>
+                <strong id="q-total-credits">—</strong>
+              </div>
+              <div class="result-row highlight">
+                <span>الوضع الأكاديمي</span>
+                <strong id="q-standing">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- شريط التقدم -->
+          <div class="result-progress-wrap">
+            <div class="result-progress-labels">
+              <span>0.00</span><span>1.00</span><span>2.00</span><span>3.00</span><span>4.00</span>
+            </div>
+            <div class="result-progress-bar-outer">
+              <div class="result-progress-bar-inner" id="q-progress-bar" style="width:0%"></div>
+              <div class="result-progress-thumb" id="q-progress-thumb" style="left:0%"></div>
+            </div>
+          </div>
+
+          <!-- أزرار الإجراءات -->
+          <div class="result-actions">
+            <button class="btn btn-primary" id="q-save-as-semester">
+              <i class="fa-solid fa-floppy-disk"></i> احفظ كفصل دراسي
+            </button>
+            <button class="btn btn-ghost" id="q-reset">
+              <i class="fa-solid fa-rotate-left"></i> إعادة تعيين
+            </button>
+          </div>
+        </div>
+
+      </section>
+
+    </main><!-- /main-content -->
+  </div><!-- /app-shell -->
+
+  <!-- SIDEBAR OVERLAY (mobile) -->
+  <div class="sidebar-overlay hidden" id="sidebar-overlay" aria-hidden="true"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
