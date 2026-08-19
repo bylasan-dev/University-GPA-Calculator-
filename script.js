@@ -190,12 +190,20 @@ function gradeChipClass(letter) {
    المعادلة: GPA = مجموع(نقاط الدرجة × الساعات) ÷ مجموع الساعات
    ملاحظة: W و I لا تُحتسب في المعدل
    ============================================================ */
-function calcSemesterGPA(courses) {
+/* ============================================================
+   calculateGPAStats(courses)
+   دالة مشتركة تحسب كل إحصائيات الـ GPA لأي مجموعة مواد.
+   استُخرجت من calcSemesterGPA و calcCumulativeGPA بعد ملاحظة
+   إنه الدالتين كانتا بتكررا نفس منطق الحساب بالضبط (مبدأ DRY).
+   ============================================================ */
+function calculateGPAStats(courses) {
   let totalQualityPoints = 0;
   let totalGPACredits    = 0;  // الساعات المحتسبة في المعدل
   let totalCredits       = 0;  // كل الساعات
   let earnedCredits      = 0;
   let failedCredits      = 0;
+  let passedCourses      = 0;
+  let failedCourses      = 0;
 
   for (const c of courses) {
     const g = getGradeInfo(c.grade);
@@ -209,8 +217,10 @@ function calcSemesterGPA(courses) {
 
     if (g.passing) {
       earnedCredits += c.credits;
+      passedCourses++;
     } else {
       failedCredits += c.credits;
+      failedCourses++;
     }
   }
 
@@ -224,52 +234,33 @@ function calcSemesterGPA(courses) {
     totalGPACredits,
     earnedCredits,
     failedCredits,
-    qualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
+    passedCourses,
+    failedCourses,
+    totalQualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
+  };
+}
+
+function calcSemesterGPA(courses) {
+  const stats = calculateGPAStats(courses);
+  return {
+    ...stats,
+    qualityPoints: stats.totalQualityPoints,
   };
 }
 
 function calcCumulativeGPA() {
-  let totalQualityPoints = 0;
-  let totalGPACredits    = 0;
-  let totalCredits       = 0;
-  let earnedCredits      = 0;
-  let failedCredits      = 0;
-  let passedCourses      = 0;
-  let failedCourses      = 0;
-
-  for (const sem of state.semesters) {
-    for (const c of sem.courses) {
-      const g = getGradeInfo(c.grade);
-      totalCredits += c.credits;
-
-      if (c.grade === 'W' || c.grade === 'I') continue;
-
-      totalQualityPoints += g.points * c.credits;
-      totalGPACredits    += c.credits;
-
-      if (g.passing) {
-        earnedCredits += c.credits;
-        passedCourses++;
-      } else {
-        failedCredits += c.credits;
-        failedCourses++;
-      }
-    }
-  }
-
-  const cgpa = totalGPACredits > 0
-    ? Math.round((totalQualityPoints / totalGPACredits) * 10000) / 10000
-    : 0;
+  const allCourses = state.semesters.flatMap(sem => sem.courses);
+  const stats = calculateGPAStats(allCourses);
 
   return {
-    cgpa,
-    totalCredits,
-    totalGPACredits,
-    earnedCredits,
-    failedCredits,
-    passedCourses,
-    failedCourses,
-    totalQualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
+    cgpa: stats.gpa,
+    totalCredits: stats.totalCredits,
+    totalGPACredits: stats.totalGPACredits,
+    earnedCredits: stats.earnedCredits,
+    failedCredits: stats.failedCredits,
+    passedCourses: stats.passedCourses,
+    failedCourses: stats.failedCourses,
+    totalQualityPoints: stats.totalQualityPoints,
   };
 }
 
