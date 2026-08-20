@@ -21,12 +21,11 @@
   <!-- Chart.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 
-  <!-- jsPDF + AutoTable for PDF export -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.7.1/jspdf.plugin.autotable.min.js"></script>
-
-  <!-- SheetJS for Excel export -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- jsPDF, jsPDF-AutoTable, and SheetJS (xlsx) are NOT loaded here anymore.
+       They are only needed when the user clicks "Export PDF" / "Export Excel",
+       so they are now lazy-loaded on demand from script.js (see loadScriptOnce,
+       ensurePdfLibs, ensureXlsxLib). This removes ~3 large render-blocking
+       downloads from every page load. -->
 
   <link rel="stylesheet" href="style.css" />
 </head>
