@@ -18,8 +18,11 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 
-  <!-- Chart.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <!-- Chart.js — deferred: not needed until DOMContentLoaded (initArcChart),
+       so it shouldn't block HTML parsing/painting. defer (not async) is used
+       so it still executes in document order, guaranteed to finish before
+       DOMContentLoaded fires, same as before. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js" defer></script>
 
   <!-- jsPDF, jsPDF-AutoTable, and SheetJS (xlsx) are NOT loaded here anymore.
        They are only needed when the user clicks "Export PDF" / "Export Excel",
