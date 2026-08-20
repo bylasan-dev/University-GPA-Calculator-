@@ -90,6 +90,32 @@ const $ = id => document.getElementById(id);
 const $$ = sel => document.querySelectorAll(sel);
 
 /* ============================================================
+   LAZY LIBRARY LOADER
+   jsPDF / jsPDF-AutoTable / SheetJS(xlsx) are only needed when the
+   user actually exports a file. Loading them on click instead of on
+   page load removes them from the render-blocking critical path.
+   ============================================================ */
+const _loadedScripts = {};
+function loadScriptOnce(src) {
+  if (_loadedScripts[src]) return _loadedScripts[src];
+  _loadedScripts[src] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(s);
+  });
+  return _loadedScripts[src];
+}
+async function ensurePdfLibs() {
+  await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.7.1/jspdf.plugin.autotable.min.js');
+}
+async function ensureXlsxLib() {
+  await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+}
+
+/* ============================================================
    INIT
    ============================================================ */
 document.addEventListener('DOMContentLoaded', () => {
@@ -190,20 +216,12 @@ function gradeChipClass(letter) {
    المعادلة: GPA = مجموع(نقاط الدرجة × الساعات) ÷ مجموع الساعات
    ملاحظة: W و I لا تُحتسب في المعدل
    ============================================================ */
-/* ============================================================
-   calculateGPAStats(courses)
-   دالة مشتركة تحسب كل إحصائيات الـ GPA لأي مجموعة مواد.
-   استُخرجت من calcSemesterGPA و calcCumulativeGPA بعد ملاحظة
-   إنه الدالتين كانتا بتكررا نفس منطق الحساب بالضبط (مبدأ DRY).
-   ============================================================ */
-function calculateGPAStats(courses) {
+function calcSemesterGPA(courses) {
   let totalQualityPoints = 0;
   let totalGPACredits    = 0;  // الساعات المحتسبة في المعدل
   let totalCredits       = 0;  // كل الساعات
   let earnedCredits      = 0;
   let failedCredits      = 0;
-  let passedCourses      = 0;
-  let failedCourses      = 0;
 
   for (const c of courses) {
     const g = getGradeInfo(c.grade);
@@ -217,10 +235,8 @@ function calculateGPAStats(courses) {
 
     if (g.passing) {
       earnedCredits += c.credits;
-      passedCourses++;
     } else {
       failedCredits += c.credits;
-      failedCourses++;
     }
   }
 
@@ -234,33 +250,52 @@ function calculateGPAStats(courses) {
     totalGPACredits,
     earnedCredits,
     failedCredits,
-    passedCourses,
-    failedCourses,
-    totalQualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
-  };
-}
-
-function calcSemesterGPA(courses) {
-  const stats = calculateGPAStats(courses);
-  return {
-    ...stats,
-    qualityPoints: stats.totalQualityPoints,
+    qualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
   };
 }
 
 function calcCumulativeGPA() {
-  const allCourses = state.semesters.flatMap(sem => sem.courses);
-  const stats = calculateGPAStats(allCourses);
+  let totalQualityPoints = 0;
+  let totalGPACredits    = 0;
+  let totalCredits       = 0;
+  let earnedCredits      = 0;
+  let failedCredits      = 0;
+  let passedCourses      = 0;
+  let failedCourses      = 0;
+
+  for (const sem of state.semesters) {
+    for (const c of sem.courses) {
+      const g = getGradeInfo(c.grade);
+      totalCredits += c.credits;
+
+      if (c.grade === 'W' || c.grade === 'I') continue;
+
+      totalQualityPoints += g.points * c.credits;
+      totalGPACredits    += c.credits;
+
+      if (g.passing) {
+        earnedCredits += c.credits;
+        passedCourses++;
+      } else {
+        failedCredits += c.credits;
+        failedCourses++;
+      }
+    }
+  }
+
+  const cgpa = totalGPACredits > 0
+    ? Math.round((totalQualityPoints / totalGPACredits) * 10000) / 10000
+    : 0;
 
   return {
-    cgpa: stats.gpa,
-    totalCredits: stats.totalCredits,
-    totalGPACredits: stats.totalGPACredits,
-    earnedCredits: stats.earnedCredits,
-    failedCredits: stats.failedCredits,
-    passedCourses: stats.passedCourses,
-    failedCourses: stats.failedCourses,
-    totalQualityPoints: stats.totalQualityPoints,
+    cgpa,
+    totalCredits,
+    totalGPACredits,
+    earnedCredits,
+    failedCredits,
+    passedCourses,
+    failedCourses,
+    totalQualityPoints: Math.round(totalQualityPoints * 1000) / 1000,
   };
 }
 
@@ -942,7 +977,13 @@ function resetAll() {
 /* ============================================================
    EXPORT PDF
    ============================================================ */
-function exportPDF() {
+async function exportPDF() {
+  try {
+    await ensurePdfLibs();
+  } catch (e) {
+    showToast('error', 'خطأ', 'تعذّر تحميل مكتبة PDF. تحقق من اتصال الإنترنت.');
+    return;
+  }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const { cgpa, totalCredits, earnedCredits, failedCredits, totalQualityPoints } = calcCumulativeGPA();
@@ -1010,7 +1051,13 @@ function exportPDF() {
 /* ============================================================
    EXPORT EXCEL
    ============================================================ */
-function exportExcel() {
+async function exportExcel() {
+  try {
+    await ensureXlsxLib();
+  } catch (e) {
+    showToast('error', 'خطأ', 'تعذّر تحميل مكتبة Excel. تحقق من اتصال الإنترنت.');
+    return;
+  }
   const wb = XLSX.utils.book_new();
   const { cgpa, totalCredits, earnedCredits, failedCredits, totalQualityPoints } = calcCumulativeGPA();
   const summaryData = [
