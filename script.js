@@ -115,6 +115,18 @@ async function ensureXlsxLib() {
   await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
 }
 
+/* Chart.js is loaded with `defer` in index.html, so under normal conditions
+   it's ready before any of these functions run. On a slow/flaky mobile
+   connection it can still be missing (dropped connection, CDN hiccup). This
+   guard retries the load once instead of throwing a silent ReferenceError
+   and leaving the chart permanently blank. */
+function retryChartLoad(retryFn) {
+  console.warn('Chart.js not ready yet — retrying load.');
+  loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js')
+    .then(retryFn)
+    .catch(() => showToast('warning', 'تنبيه', 'تعذّر تحميل الرسم البياني. تحقق من اتصال الإنترنت.'));
+}
+
 /* ============================================================
    INIT
    ============================================================ */
@@ -436,6 +448,7 @@ function renderDashboard() {
 function initArcChart() {
   const ctx = $('gpa-arc-chart');
   if (!ctx) return;
+  if (typeof Chart === 'undefined') { retryChartLoad(initArcChart); return; }
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   charts.arc = new Chart(ctx, {
     type: 'doughnut',
@@ -735,6 +748,7 @@ function renderProgressionChart() {
   destroyChart('progression');
   const ctx = $('chart-progression');
   if (!ctx) return;
+  if (typeof Chart === 'undefined') { retryChartLoad(renderProgressionChart); return; }
   const labels = state.semesters.map(s => s.name);
   const gpas   = state.semesters.map(s => {
     const { gpa } = calcSemesterGPA(s.courses);
@@ -775,6 +789,7 @@ function renderDistributionChart() {
   destroyChart('distribution');
   const ctx = $('chart-distribution');
   if (!ctx) return;
+  if (typeof Chart === 'undefined') { retryChartLoad(renderDistributionChart); return; }
   const counts = {};
   GRADING_CONFIG.grades.forEach(g => { counts[g.letter] = 0; });
   state.semesters.forEach(s => s.courses.forEach(c => { if (counts[c.grade] !== undefined) counts[c.grade]++; }));
@@ -806,6 +821,7 @@ function renderCreditsChart() {
   destroyChart('credits');
   const ctx = $('chart-credits');
   if (!ctx) return;
+  if (typeof Chart === 'undefined') { retryChartLoad(renderCreditsChart); return; }
   const labels = state.semesters.map(s => s.name);
   const total  = state.semesters.map(s => calcSemesterGPA(s.courses).totalCredits);
   const earned = state.semesters.map(s => calcSemesterGPA(s.courses).earnedCredits);
