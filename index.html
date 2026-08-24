@@ -15,8 +15,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <!-- Font Awesome: loaded via the preload+swap pattern so it doesn't
+       block rendering. This doesn't reduce the download size (that needs
+       a subsetted Kit — see note below) but removes it from the
+       render-blocking critical path. noscript fallback covers browsers
+       with JS disabled. -->
+  <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"></noscript>
 
   <!-- Chart.js — deferred: not needed until DOMContentLoaded (initArcChart),
        so it shouldn't block HTML parsing/painting. defer (not async) is used
