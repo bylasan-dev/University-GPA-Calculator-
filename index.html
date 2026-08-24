@@ -646,5 +646,19 @@
   <div class="sidebar-overlay hidden" id="sidebar-overlay" aria-hidden="true"></div>
 
   <script src="script.js"></script>
+
+  <!-- Service worker registration for repeat-visit reliability on flaky
+       mobile connections (see sw.js for the caching strategy/comments).
+       Relative './sw.js' path — required for correct scope on GitHub
+       Pages project pages (not served from the domain root). -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => {
+          console.warn('Service worker registration failed:', err);
+        });
+      });
+    }
+  </script>
 </body>
 </html>
